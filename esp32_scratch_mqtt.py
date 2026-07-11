@@ -92,6 +92,17 @@ async def LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, nguong_Bat_Quat, nguong_Tat_Quat, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT
   lcd1602.show(str(('Do am 2:' + str(Do_am_dat_2))), 2 - 1, 1 - 1)
 
+async def LCD_hien_thi_che_do():
+  global manual_mode
+  if manual_mode == None:
+    mode_text = 'Dang khoi tao'
+  elif manual_mode:
+    mode_text = 'Thu cong'
+  else:
+    mode_text = 'Tu dong'
+  lcd1602.show(str('Che do:'), 1 - 1, 1 - 1)
+  lcd1602.show(str(mode_text), 2 - 1, 1 - 1)
+
 async def on_mqtt_msg_V9(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
   msg = payload_text(msg)
@@ -99,6 +110,11 @@ async def on_mqtt_msg_V9(topic, msg):
     manual_mode = True
   else:
     manual_mode = False
+  try:
+    lcd1602.clear()
+    await LCD_hien_thi_che_do()
+  except Exception as error:
+    print('LCD mode update failed:', error)
 
 async def on_mqtt_msg_V12(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
@@ -153,6 +169,9 @@ async def Hi_E1_BB_83n_th_E1_BB_8B_ban__C4_91_E1_BA_A7u():
   lcd1602.clear()
   await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_1()
   await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_2()
+  await asleep_ms(3000)
+  lcd1602.clear()
+  await LCD_hien_thi_che_do()
 
 # Mô tả hàm này...
 async def update_sensor_values():
@@ -267,6 +286,9 @@ async def task_x_V_D_p():
         lcd1602.clear()
         await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_1()
         await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_2()
+        await asleep_ms(3000)
+        lcd1602.clear()
+        await LCD_hien_thi_che_do()
       except Exception as error:
         print('LCD update failed:', error)
       await safe_publish('V1', Nhiet_do)
