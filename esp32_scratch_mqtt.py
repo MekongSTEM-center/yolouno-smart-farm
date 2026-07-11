@@ -7,6 +7,35 @@ from pins import *
 
 cfg = config.copy()
 
+def payload_text(value):
+  if isinstance(value, bytes):
+    try:
+      return value.decode().strip()
+    except Exception:
+      return str(value).strip()
+  return str(value).strip()
+
+def payload_int(value, fallback):
+  try:
+    return int(float(payload_text(value)))
+  except Exception as error:
+    print('Bad MQTT number:', value, error)
+    return fallback
+
+def values_ready(*values):
+  for value in values:
+    if value == None:
+      return False
+  return True
+
+async def safe_publish(topic, value):
+  if value == None:
+    return
+  try:
+    await mqtt_client.publish(topic, value)
+  except Exception as error:
+    print('MQTT publish failed:', topic, error)
+
 # Mô tả hàm này...
 async def LCD_hi_E1_BB_83n_th_E1_BB_8B_nhi_E1_BB_87t__C4_91_E1_BB_99():
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, nguong_Bat_Quat, nguong_Tat_Quat, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT
@@ -19,6 +48,7 @@ async def LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m_kk():
 
 async def on_mqtt_msg_V7(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  msg = payload_text(msg)
   if msg == '1':
     if manual_mode:
       relay.set_relay(1, 1)
@@ -34,6 +64,7 @@ async def LCD_hi_E1_BB_83n_th_E1_BB_8B__C3_A1nh_s_C3_A1ng():
 
 async def on_mqtt_msg_V8(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  msg = payload_text(msg)
   if msg == '1':
     if manual_mode:
       relay.set_relay(2, 1)
@@ -49,9 +80,10 @@ async def LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A
 
 async def on_mqtt_msg_V10(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  msg = payload_text(msg)
   check_connect = msg
   if msg == 'ARE U HERE':
-    await mqtt_client.publish('V10', 'HERE')
+    await safe_publish('V10', 'HERE')
   elif msg == 'SYNC_REQUEST':
     await publish_current_state()
 
@@ -62,6 +94,7 @@ async def LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A
 
 async def on_mqtt_msg_V9(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  msg = payload_text(msg)
   if msg == '1':
     manual_mode = True
   else:
@@ -69,14 +102,15 @@ async def on_mqtt_msg_V9(topic, msg):
 
 async def on_mqtt_msg_V12(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
-  nguong_Bat_Den = int((msg))
+  nguong_Bat_Den = payload_int(msg, nguong_Bat_Den)
 
 async def on_mqtt_msg_V13(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
-  nguong_Tat_Den = int((msg))
+  nguong_Tat_Den = payload_int(msg, nguong_Tat_Den)
 
 async def on_mqtt_msg_V6(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  msg = payload_text(msg)
   if msg == '1':
     if manual_mode:
       relay.set_relay(3, 1)
@@ -89,19 +123,19 @@ async def on_mqtt_msg_V6(topic, msg):
 
 async def on_mqtt_msg_V14(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
-  nguong_Do_Am = int((msg))
+  nguong_Do_Am = payload_int(msg, nguong_Do_Am)
 
 async def on_mqtt_msg_V15(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
-  thoi_gian_tuoi_nuoc = int((msg))
+  thoi_gian_tuoi_nuoc = payload_int(msg, thoi_gian_tuoi_nuoc)
 
 async def on_mqtt_msg_V16(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
-  nguong_Bat_Quat = int((msg))
+  nguong_Bat_Quat = payload_int(msg, nguong_Bat_Quat)
 
 async def on_mqtt_msg_V17(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
-  nguong_Tat_Quat = int((msg))
+  nguong_Tat_Quat = payload_int(msg, nguong_Tat_Quat)
 
 # Mô tả hàm này...
 async def Hi_E1_BB_83n_th_E1_BB_8B_ban__C4_91_E1_BA_A7u():
@@ -123,11 +157,16 @@ async def Hi_E1_BB_83n_th_E1_BB_8B_ban__C4_91_E1_BA_A7u():
 # Mô tả hàm này...
 async def update_sensor_values():
   global Nhiet_do, Do_am_kk, Do_sang, Do_am_dat_1, Do_am_dat_2
-  Nhiet_do = await dht20.atemperature()
-  Do_am_kk = await dht20.ahumidity()
-  Do_sang = light_A2.read_analog_percent()
-  Do_am_dat_1 = 100 - (soil_A0.read_analog_percent())
-  Do_am_dat_2 = 100 - (soil_A1.read_analog_percent())
+  try:
+    Nhiet_do = await dht20.atemperature()
+    Do_am_kk = await dht20.ahumidity()
+    Do_sang = light_A2.read_analog_percent()
+    Do_am_dat_1 = 100 - (soil_A0.read_analog_percent())
+    Do_am_dat_2 = 100 - (soil_A1.read_analog_percent())
+    return True
+  except Exception as error:
+    print('Sensor read failed:', error)
+    return False
 
 def bool_payload(value):
   if value:
@@ -136,7 +175,7 @@ def bool_payload(value):
 
 async def publish_current_state():
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, nguong_Bat_Quat, nguong_Tat_Quat, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT
-  await mqtt_client.publish('V10', 'HERE')
+  await safe_publish('V10', 'HERE')
   await update_sensor_values()
   snapshot = [
     ('V1', Nhiet_do),
@@ -156,9 +195,8 @@ async def publish_current_state():
     ('V17', nguong_Tat_Quat),
   ]
   for item in snapshot:
-    if item[1] != None:
-      await mqtt_client.publish(item[0], item[1])
-      await asleep_ms(120)
+    await safe_publish(item[0], item[1])
+    await asleep_ms(120)
 
 Nhiet_do = None
 check_connect = None
@@ -203,7 +241,10 @@ cfg['topics'].append(('V16', on_mqtt_msg_V16))
 cfg['topics'].append(('V17', on_mqtt_msg_V17))
 
 def deinit():
-  mqtt_client.close()
+  try:
+    mqtt_client.close()
+  except Exception as error:
+    print('MQTT close failed:', error)
 
 import yolo_uno
 yolo_uno.deinit = deinit
@@ -214,58 +255,68 @@ async def task_x_V_D_p():
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
   while True:
     await asleep_ms(10000)
-    Nhiet_do = await dht20.atemperature()
-    Do_am_kk = await dht20.ahumidity()
-    Do_sang = light_A2.read_analog_percent()
-    Do_am_dat_1 = 100 - (soil_A0.read_analog_percent())
-    Do_am_dat_2 = 100 - (soil_A1.read_analog_percent())
-    lcd1602.clear()
-    await LCD_hi_E1_BB_83n_th_E1_BB_8B_nhi_E1_BB_87t__C4_91_E1_BB_99()
-    await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m_kk()
-    await LCD_hi_E1_BB_83n_th_E1_BB_8B__C3_A1nh_s_C3_A1ng()
-    await asleep_ms(3000)
-    lcd1602.clear()
-    await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_1()
-    await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_2()
-    await mqtt_client.publish('V1', Nhiet_do)
-    await asleep_ms(200)
-    await mqtt_client.publish('V2', Do_am_kk)
-    await asleep_ms(200)
-    await mqtt_client.publish('V5', Do_sang)
-    await asleep_ms(200)
-    await mqtt_client.publish('V3', Do_am_dat_1)
-    await asleep_ms(200)
-    await mqtt_client.publish('V4', Do_am_dat_2)
+    try:
+      if not await update_sensor_values():
+        continue
+      try:
+        lcd1602.clear()
+        await LCD_hi_E1_BB_83n_th_E1_BB_8B_nhi_E1_BB_87t__C4_91_E1_BB_99()
+        await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m_kk()
+        await LCD_hi_E1_BB_83n_th_E1_BB_8B__C3_A1nh_s_C3_A1ng()
+        await asleep_ms(3000)
+        lcd1602.clear()
+        await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_1()
+        await LCD_hi_E1_BB_83n_th_E1_BB_8B__C4_91_E1_BB_99__E1_BA_A9m__C4_91_E1_BA_A5t_2()
+      except Exception as error:
+        print('LCD update failed:', error)
+      await safe_publish('V1', Nhiet_do)
+      await asleep_ms(200)
+      await safe_publish('V2', Do_am_kk)
+      await asleep_ms(200)
+      await safe_publish('V5', Do_sang)
+      await asleep_ms(200)
+      await safe_publish('V3', Do_am_dat_1)
+      await asleep_ms(200)
+      await safe_publish('V4', Do_am_dat_2)
+    except Exception as error:
+      print('Sensor task failed:', error)
+      await asleep_ms(2000)
 
 async def task_P_T_K_R():
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
   while True:
     await asleep_ms(10000)
-    if not manual_mode:
-      if Nhiet_do >= nguong_Bat_Quat:
-        relay.set_relay(2, 1)
-        quat_IoT = True
-        await mqtt_client.publish('V8', '1')
-      elif Nhiet_do <= nguong_Tat_Quat:
-        relay.set_relay(2, 0)
-        quat_IoT = False
-        await mqtt_client.publish('V8', '0')
-      if Do_sang <= nguong_Bat_Den:
-        relay.set_relay(3, 1)
-        den_IoT = True
-        await mqtt_client.publish('V6', '1')
-      elif Do_sang >= nguong_Tat_Den:
-        relay.set_relay(3, 0)
-        den_IoT = False
-        await mqtt_client.publish('V6', '0')
-      if Do_am_dat_1 <= nguong_Do_Am or Do_am_dat_2 <= nguong_Do_Am:
-        relay.set_relay(1, 1)
-        bom_IoT = True
-        await mqtt_client.publish('V7', '1')
-        await asleep_ms(int(thoi_gian_tuoi_nuoc*1000))
-        relay.set_relay(1, 0)
-        bom_IoT = False
-        await mqtt_client.publish('V7', '0')
+    try:
+      if not manual_mode:
+        if not values_ready(Nhiet_do, Do_sang, Do_am_dat_1, Do_am_dat_2, nguong_Bat_Quat, nguong_Tat_Quat, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc):
+          continue
+        if Nhiet_do >= nguong_Bat_Quat:
+          relay.set_relay(2, 1)
+          quat_IoT = True
+          await safe_publish('V8', '1')
+        elif Nhiet_do <= nguong_Tat_Quat:
+          relay.set_relay(2, 0)
+          quat_IoT = False
+          await safe_publish('V8', '0')
+        if Do_sang <= nguong_Bat_Den:
+          relay.set_relay(3, 1)
+          den_IoT = True
+          await safe_publish('V6', '1')
+        elif Do_sang >= nguong_Tat_Den:
+          relay.set_relay(3, 0)
+          den_IoT = False
+          await safe_publish('V6', '0')
+        if Do_am_dat_1 <= nguong_Do_Am or Do_am_dat_2 <= nguong_Do_Am:
+          relay.set_relay(1, 1)
+          bom_IoT = True
+          await safe_publish('V7', '1')
+          await asleep_ms(int(thoi_gian_tuoi_nuoc*1000))
+          relay.set_relay(1, 0)
+          bom_IoT = False
+          await safe_publish('V7', '0')
+    except Exception as error:
+      print('Automation task failed:', error)
+      await asleep_ms(2000)
 
 async def setup():
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
@@ -284,11 +335,20 @@ async def setup():
   thoi_gian_tuoi_nuoc = 5
   neopix.show(0, hex_to_rgb('#ff0000'))
   lcd1602.show(str('Wifi...'), 1 - 1, 1 - 1)
-  await mqtt_client.connect()
+  while True:
+    try:
+      await mqtt_client.connect()
+      break
+    except Exception as error:
+      print('MQTT connect failed:', error)
+      await asleep_ms(3000)
   lcd1602.show(str('Wifi connected'), 1 - 1, 1 - 1)
   neopix.show(0, hex_to_rgb('#00ff00'))
   await asleep_ms(1000)
-  await Hi_E1_BB_83n_th_E1_BB_8B_ban__C4_91_E1_BA_A7u()
+  try:
+    await Hi_E1_BB_83n_th_E1_BB_8B_ban__C4_91_E1_BA_A7u()
+  except Exception as error:
+    print('Initial sensor display failed:', error)
 
   create_task(task_x_V_D_p())
   create_task(task_P_T_K_R())

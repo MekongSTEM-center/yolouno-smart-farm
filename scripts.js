@@ -135,6 +135,7 @@
   const SMART_FARM_SYNC_GUARD_MS = 2500;
   const SMART_FARM_HEARTBEAT_MS = 5000;
   const SMART_FARM_TIMEOUT_MS = 15000;
+  const SENSOR_STREAM_TIMEOUT_MS = 30000;
   const MQTT_HEALTH_CHECK_MS = 3000;
   const CAMERA_RETRY_DELAY_MS = 5000;
   const CAMERA_MAX_AUTO_RETRIES = 2;
@@ -145,6 +146,7 @@
   let mqttConnected = false;
   let smartFarmConnected = false;
   let smartFarmLastSeenAt = 0;
+  let smartFarmLastSensorAt = 0;
   let smartFarmSyncRequestedAt = 0;
   let smartFarmHeartbeatTimer = null;
   let pendingMessages = [];
@@ -455,6 +457,7 @@
       mqttConnected = true;
       smartFarmConnected = false;
       smartFarmLastSeenAt = 0;
+      smartFarmLastSensorAt = 0;
       setMqttStatus('MQTT OK - kiểm tra Smart Farm', 'warning');
       subscribeMqttTopics();
       flushPendingMessages();
@@ -463,6 +466,7 @@
     mqttClient.on('reconnect', () => {
       mqttConnected = false;
       smartFarmConnected = false;
+      smartFarmLastSensorAt = 0;
       stopSmartFarmHeartbeat();
       setMqttStatus('Đang kết nối lại', 'connecting');
     });
@@ -470,6 +474,7 @@
     mqttClient.on('close', () => {
       mqttConnected = false;
       smartFarmConnected = false;
+      smartFarmLastSensorAt = 0;
       stopSmartFarmHeartbeat();
       if (mqttClient) {
         setMqttStatus('MQTT ngắt kết nối', 'error');
@@ -490,6 +495,7 @@
       mqttClient = null;
       mqttConnected = false;
       smartFarmConnected = false;
+      smartFarmLastSensorAt = 0;
       stopSmartFarmHeartbeat();
       client.end(true);
     }
@@ -535,7 +541,7 @@
     }
 
     if (SENSOR_BY_CHANNEL[channel]) {
-      markSmartFarmOnline();
+      markSmartFarmOnline({ telemetry: true });
       updateSensor(SENSOR_BY_CHANNEL[channel], parseNumericValue(message), { source: 'mqtt' });
       return;
     }
@@ -642,6 +648,7 @@
     if (!mqttClient) {
       mqttConnected = false;
       smartFarmConnected = false;
+      smartFarmLastSensorAt = 0;
       setMqttStatus('MQTT ngắt kết nối', 'error');
       connectMqtt();
       return;
@@ -650,6 +657,7 @@
     if (!clientIsConnected) {
       mqttConnected = false;
       smartFarmConnected = false;
+      smartFarmLastSensorAt = 0;
       stopSmartFarmHeartbeat();
       setMqttStatus(clientIsReconnecting ? 'Đang kết nối lại' : 'MQTT ngắt kết nối', clientIsReconnecting ? 'connecting' : 'error');
       return;
@@ -692,11 +700,15 @@
     }
   }
 
-  function markSmartFarmOnline() {
+  function markSmartFarmOnline(options = {}) {
     const wasConnected = smartFarmConnected;
+    const now = Date.now();
     smartFarmConnected = true;
-    smartFarmLastSeenAt = Date.now();
-    setMqttStatus('Đã kết nối Smart Farm', 'online');
+    smartFarmLastSeenAt = now;
+    if (options.telemetry) {
+      smartFarmLastSensorAt = now;
+    }
+    updateSmartFarmStatus();
 
     if (!wasConnected) {
       addAlertThrottled('smart-farm-online', 'Smart Farm', 'ESP32/Scratch đã phản hồi HERE qua V10.', 'info', 'fa-wifi', 30_000);
@@ -709,7 +721,11 @@
   function checkSmartFarmTimeout() {
     if (!mqttConnected || !smartFarmLastSeenAt) return;
 
-    if (Date.now() - smartFarmLastSeenAt <= SMART_FARM_TIMEOUT_MS) return;
+    const now = Date.now();
+    if (now - smartFarmLastSeenAt <= SMART_FARM_TIMEOUT_MS) {
+      updateSmartFarmStatus(now);
+      return;
+    }
 
     if (smartFarmConnected) {
       addAlertThrottled('smart-farm-offline', 'Smart Farm', 'Không nhận phản hồi HERE từ V10.', 'warning', 'fa-plug-circle-xmark', 60_000);
@@ -717,6 +733,28 @@
 
     smartFarmConnected = false;
     setMqttStatus('Mất kết nối Smart Farm', 'warning');
+  }
+
+  function updateSmartFarmStatus(now = Date.now()) {
+    if (!mqttConnected || !smartFarmConnected) return;
+
+    if (hasRecentSensorData(now)) {
+      setMqttStatus('Đã kết nối Smart Farm', 'online');
+      return;
+    }
+
+    const label = smartFarmLastSensorAt
+      ? 'ESP online - mất dữ liệu cảm biến'
+      : 'ESP online - chờ dữ liệu cảm biến';
+    setMqttStatus(label, 'warning');
+
+    if (smartFarmLastSensorAt) {
+      addAlertThrottled('smart-farm-no-telemetry', 'Smart Farm', 'ESP32 vẫn phản hồi HERE nhưng quá 30 giây không có dữ liệu V1-V5.', 'warning', 'fa-triangle-exclamation', 60_000);
+    }
+  }
+
+  function hasRecentSensorData(now = Date.now()) {
+    return Boolean(smartFarmLastSensorAt && now - smartFarmLastSensorAt <= SENSOR_STREAM_TIMEOUT_MS);
   }
 
   function setMqttStatus(label, tone) {
@@ -738,7 +776,8 @@
     const base = normalizeBaseTopic(state.config.baseTopic) || '(raw V1-V10)';
     const prefix = label ? `${label} - ` : '';
     const farmSeen = smartFarmLastSeenAt ? ` - HERE lúc ${formatTime(smartFarmLastSeenAt)}` : '';
-    elements.mqttDetail.textContent = `${prefix}${state.config.username || 'anonymous'} @ ${base}${farmSeen}`;
+    const sensorSeen = smartFarmLastSensorAt ? ` - dữ liệu lúc ${formatTime(smartFarmLastSensorAt)}` : '';
+    elements.mqttDetail.textContent = `${prefix}${state.config.username || 'anonymous'} @ ${base}${farmSeen}${sensorSeen}`;
   }
 
   function setIotMode(isIotMode, options = {}) {
