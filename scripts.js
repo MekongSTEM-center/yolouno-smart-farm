@@ -26,6 +26,12 @@
     fanOff: ['V17'],
   };
 
+  const RULE_ENABLE_CHANNELS = {
+    autoLight: 'V18',
+    autoPump: 'V19',
+    autoFan: 'V20',
+  };
+
   const THRESHOLD_BY_CHANNEL = {
     V11: 'lightOn',
     V12: 'lightOn',
@@ -34,6 +40,12 @@
     V15: 'pumpDuration',
     V16: 'fanOn',
     V17: 'fanOff',
+  };
+
+  const RULE_ENABLE_BY_CHANNEL = {
+    V18: 'autoLight',
+    V19: 'autoPump',
+    V20: 'autoFan',
   };
 
   const SENSOR_BY_CHANNEL = {
@@ -139,6 +151,7 @@
   const MQTT_HEALTH_CHECK_MS = 3000;
   const CAMERA_RETRY_DELAY_MS = 5000;
   const CAMERA_MAX_AUTO_RETRIES = 2;
+  const FRONTEND_AUTOMATION_ENABLED = false;
 
   let state = loadState();
   let elements = {};
@@ -170,7 +183,6 @@
     connectMqtt();
 
     window.setInterval(updateClock, 1000);
-    window.setInterval(() => runFrontendAutomation('timer'), 4000);
     window.setInterval(checkMqttConnectionHealth, MQTT_HEALTH_CHECK_MS);
     window.addEventListener('resize', drawEnvironmentChart);
   }
@@ -278,22 +290,22 @@
     Object.keys(DEVICE_META).forEach((device) => {
       const meta = DEVICE_META[device];
       elements[meta.toggleId]?.addEventListener('change', (event) => {
-        ensureIotMode('Điều khiển IoT');
+        ensureIotMode('Điều khiển IoT', { source: 'user' });
         setDevice(device, event.target.checked, { source: 'user' });
       });
     });
 
     elements.autoLightToggle?.addEventListener('change', (event) => {
-      setAutomationFlag('autoLight', event.target.checked);
+      setAutomationFlag('autoLight', event.target.checked, { source: 'user' });
     });
 
     elements.autoPumpToggle?.addEventListener('change', (event) => {
-      setAutomationFlag('autoPump', event.target.checked);
+      setAutomationFlag('autoPump', event.target.checked, { source: 'user' });
       if (!event.target.checked) stopAutoPumpCycle();
     });
 
     elements.autoFanToggle?.addEventListener('change', (event) => {
-      setAutomationFlag('autoFan', event.target.checked);
+      setAutomationFlag('autoFan', event.target.checked, { source: 'user' });
     });
 
     bindThreshold('lightOnThreshold', 'lightOn');
@@ -410,18 +422,16 @@
     if (!input) return;
 
     input.addEventListener('input', () => {
-      state.thresholds[key] = normalizeThreshold(key, input.value);
-      syncThresholdBounds(state.thresholds);
-      renderThresholdLabels();
-      publishRuleParameters();
+      renderThresholdLabels(getThresholdDraft(key, input.value));
     });
 
     input.addEventListener('change', () => {
+      const previousThresholds = { ...state.thresholds };
       state.thresholds[key] = normalizeThreshold(key, input.value);
       syncThresholdBounds(state.thresholds);
       hydrateThresholdInputs();
       saveState();
-      publishRuleParameters();
+      publishRuleParameters(getChangedThresholdKeys(previousThresholds));
       renderSensorCards();
       runFrontendAutomation('threshold');
     });
@@ -513,6 +523,9 @@
     Object.values(RULE_PARAMETER_CHANNELS).flat().forEach((channel) => {
       topicCandidates(channel).forEach((topic) => topics.add(topic));
     });
+    Object.values(RULE_ENABLE_CHANNELS).forEach((channel) => {
+      topicCandidates(channel).forEach((topic) => topics.add(topic));
+    });
 
     mqttClient.subscribe(Array.from(topics), { qos: 0 }, (error) => {
       if (error) {
@@ -569,6 +582,15 @@
     if (THRESHOLD_BY_CHANNEL[channel]) {
       markSmartFarmOnline();
       updateThresholdFromMqtt(THRESHOLD_BY_CHANNEL[channel], message);
+      return;
+    }
+
+    if (RULE_ENABLE_BY_CHANNEL[channel]) {
+      markSmartFarmOnline();
+      const isEnabled = parseBinary(message);
+      if (isEnabled !== null) {
+        setAutomationFlag(RULE_ENABLE_BY_CHANNEL[channel], isEnabled, { source: 'mqtt', publish: false });
+      }
     }
   }
 
@@ -596,11 +618,25 @@
     messages.forEach((item) => publishChannel(item.channel, item.message));
   }
 
-  function publishRuleParameters() {
-    Object.entries(RULE_PARAMETER_CHANNELS).forEach(([key, channels]) => {
+  function publishRuleParameters(keys = Object.keys(RULE_PARAMETER_CHANNELS)) {
+    keys.forEach((key) => {
+      const channels = RULE_PARAMETER_CHANNELS[key];
+      if (!channels) return;
       const value = normalizeThreshold(key, state.thresholds[key]);
       channels.forEach((channel) => publishChannel(channel, value));
     });
+  }
+
+  function publishRuleEnable(key) {
+    const channel = RULE_ENABLE_CHANNELS[key];
+    if (!channel) return;
+    publishChannel(channel, state.controls[key] ? '1' : '0');
+  }
+
+  function getChangedThresholdKeys(previousThresholds) {
+    return Object.keys(RULE_PARAMETER_CHANNELS).filter((key) => (
+      normalizeThreshold(key, previousThresholds[key]) !== normalizeThreshold(key, state.thresholds[key])
+    ));
   }
 
   function updateThresholdFromMqtt(key, value) {
@@ -610,7 +646,6 @@
     saveState();
     renderThresholdLabels();
     renderSensorCards();
-    runFrontendAutomation('threshold');
   }
 
   function sendSmartFarmSyncRequest() {
@@ -773,7 +808,7 @@
 
   function updateMqttDetail(label = '') {
     if (!elements.mqttDetail) return;
-    const base = normalizeBaseTopic(state.config.baseTopic) || '(raw V1-V10)';
+    const base = normalizeBaseTopic(state.config.baseTopic) || '(raw V1-V20)';
     const prefix = label ? `${label} - ` : '';
     const farmSeen = smartFarmLastSeenAt ? ` - HERE lúc ${formatTime(smartFarmLastSeenAt)}` : '';
     const sensorSeen = smartFarmLastSensorAt ? ` - dữ liệu lúc ${formatTime(smartFarmLastSensorAt)}` : '';
@@ -787,7 +822,7 @@
     saveState();
     renderMode();
 
-    if (options.publish !== false) {
+    if (options.publish !== false && options.source === 'user') {
       publishChannel(CHANNELS.mode, next ? '1' : '0');
     }
 
@@ -796,10 +831,13 @@
     }
   }
 
-  function ensureIotMode(reason) {
+  function ensureIotMode(reason, options = {}) {
     if (state.controls.iotMode) return;
-    setIotMode(true, { source: 'auto' });
-    addAlert('Chế độ vận hành', `${reason} cần chế độ IoT thủ công.`, 'warning', 'fa-sliders');
+    const source = options.source || 'user';
+    setIotMode(true, { source });
+    if (source === 'user') {
+      addAlert('Chế độ vận hành', `${reason} cần chế độ IoT thủ công.`, 'warning', 'fa-sliders');
+    }
   }
 
   function setDevice(device, isOn, options = {}) {
@@ -812,7 +850,7 @@
     saveState();
     renderControls();
 
-    if (options.publish !== false) {
+    if (options.publish !== false && options.source === 'user') {
       publishChannel(meta.channel, next ? '1' : '0');
     }
 
@@ -824,16 +862,21 @@
     }
   }
 
-  function setAutomationFlag(key, isEnabled) {
+  function setAutomationFlag(key, isEnabled, options = {}) {
     state.controls[key] = Boolean(isEnabled);
-    if (isEnabled) ensureIotMode('Tự động hóa web');
     saveState();
     renderAutomation();
-    addAlert('Tự động hóa', `${automationLabel(key)}: ${isEnabled ? 'bật' : 'tắt'}.`, 'info', 'fa-gears');
+    if (options.publish !== false && options.source === 'user') {
+      publishRuleEnable(key);
+    }
+    if (options.source === 'user') {
+      addAlert('Tự động hóa', `${automationLabel(key)}: ${isEnabled ? 'bật' : 'tắt'}.`, 'info', 'fa-gears');
+    }
     runFrontendAutomation('toggle');
   }
 
   function runFrontendAutomation(source) {
+    if (!FRONTEND_AUTOMATION_ENABLED) return;
     if (!state.controls.iotMode) return;
 
     const sensors = state.sensors;
@@ -1067,12 +1110,12 @@
     setChecked('autoFanToggle', state.controls.autoFan);
   }
 
-  function renderThresholdLabels() {
-    setText('lightOnThresholdValue', `${state.thresholds.lightOn}%`);
-    setText('lightOffThresholdValue', `${state.thresholds.lightOff}%`);
-    setText('soilDryThresholdValue', `${state.thresholds.soilDry}%`);
-    setText('fanOnThresholdValue', `${state.thresholds.fanOn}°C`);
-    setText('fanOffThresholdValue', `${state.thresholds.fanOff}°C`);
+  function renderThresholdLabels(thresholds = state.thresholds) {
+    setText('lightOnThresholdValue', `${thresholds.lightOn}%`);
+    setText('lightOffThresholdValue', `${thresholds.lightOff}%`);
+    setText('soilDryThresholdValue', `${thresholds.soilDry}%`);
+    setText('fanOnThresholdValue', `${thresholds.fanOn}°C`);
+    setText('fanOffThresholdValue', `${thresholds.fanOff}°C`);
   }
 
   function renderCamera(options = {}) {
@@ -1608,6 +1651,13 @@
         thresholds.fanOn = Math.min(45, thresholds.fanOff + 1);
       }
     }
+  }
+
+  function getThresholdDraft(key, value) {
+    const thresholds = { ...state.thresholds };
+    thresholds[key] = normalizeThreshold(key, value);
+    syncThresholdBounds(thresholds);
+    return thresholds;
   }
 
   function hydrateThresholdInputs() {

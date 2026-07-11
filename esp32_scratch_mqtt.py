@@ -22,6 +22,14 @@ def payload_int(value, fallback):
     print('Bad MQTT number:', value, error)
     return fallback
 
+def payload_bool(value, fallback=False):
+  text = payload_text(value).upper()
+  if text in ('1', 'ON', 'TRUE', 'YES', 'BAT'):
+    return True
+  if text in ('0', 'OFF', 'FALSE', 'NO', 'TAT'):
+    return False
+  return fallback
+
 def values_ready(*values):
   for value in values:
     if value == None:
@@ -153,6 +161,18 @@ async def on_mqtt_msg_V17(topic, msg):
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
   nguong_Tat_Quat = payload_int(msg, nguong_Tat_Quat)
 
+async def on_mqtt_msg_V18(topic, msg):
+  global auto_light_enabled
+  auto_light_enabled = payload_bool(msg, auto_light_enabled)
+
+async def on_mqtt_msg_V19(topic, msg):
+  global auto_pump_enabled
+  auto_pump_enabled = payload_bool(msg, auto_pump_enabled)
+
+async def on_mqtt_msg_V20(topic, msg):
+  global auto_fan_enabled
+  auto_fan_enabled = payload_bool(msg, auto_fan_enabled)
+
 # Mô tả hàm này...
 async def Hi_E1_BB_83n_th_E1_BB_8B_ban__C4_91_E1_BA_A7u():
   global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, nguong_Bat_Quat, nguong_Tat_Quat, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT
@@ -193,7 +213,7 @@ def bool_payload(value):
   return '0'
 
 async def publish_current_state():
-  global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, nguong_Bat_Quat, nguong_Tat_Quat, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT
+  global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, nguong_Bat_Quat, nguong_Tat_Quat, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, auto_light_enabled, auto_pump_enabled, auto_fan_enabled
   await safe_publish('V10', 'HERE')
   await update_sensor_values()
   snapshot = [
@@ -212,6 +232,9 @@ async def publish_current_state():
     ('V15', thoi_gian_tuoi_nuoc),
     ('V16', nguong_Bat_Quat),
     ('V17', nguong_Tat_Quat),
+    ('V18', bool_payload(auto_light_enabled)),
+    ('V19', bool_payload(auto_pump_enabled)),
+    ('V20', bool_payload(auto_fan_enabled)),
   ]
   for item in snapshot:
     await safe_publish(item[0], item[1])
@@ -233,6 +256,9 @@ Do_am_dat_1 = None
 Do_am_dat_2 = None
 den_IoT = None
 quat_IoT = None
+auto_light_enabled = None
+auto_pump_enabled = None
+auto_fan_enabled = None
 snapshot = None
 i = None
 list2 = None
@@ -258,6 +284,9 @@ cfg['topics'].append(('V14', on_mqtt_msg_V14))
 cfg['topics'].append(('V15', on_mqtt_msg_V15))
 cfg['topics'].append(('V16', on_mqtt_msg_V16))
 cfg['topics'].append(('V17', on_mqtt_msg_V17))
+cfg['topics'].append(('V18', on_mqtt_msg_V18))
+cfg['topics'].append(('V19', on_mqtt_msg_V19))
+cfg['topics'].append(('V20', on_mqtt_msg_V20))
 
 def deinit():
   try:
@@ -305,30 +334,30 @@ async def task_x_V_D_p():
       await asleep_ms(2000)
 
 async def task_P_T_K_R():
-  global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2, auto_light_enabled, auto_pump_enabled, auto_fan_enabled
   while True:
     await asleep_ms(10000)
     try:
       if not manual_mode:
-        if not values_ready(Nhiet_do, Do_sang, Do_am_dat_1, Do_am_dat_2, nguong_Bat_Quat, nguong_Tat_Quat, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc):
+        if not values_ready(Nhiet_do, Do_sang, Do_am_dat_1, Do_am_dat_2, nguong_Bat_Quat, nguong_Tat_Quat, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, thoi_gian_tuoi_nuoc, auto_light_enabled, auto_pump_enabled, auto_fan_enabled):
           continue
-        if Nhiet_do >= nguong_Bat_Quat:
+        if auto_fan_enabled and Nhiet_do >= nguong_Bat_Quat:
           relay.set_relay(2, 1)
           quat_IoT = True
           await safe_publish('V8', '1')
-        elif Nhiet_do <= nguong_Tat_Quat:
+        elif auto_fan_enabled and Nhiet_do <= nguong_Tat_Quat:
           relay.set_relay(2, 0)
           quat_IoT = False
           await safe_publish('V8', '0')
-        if Do_sang <= nguong_Bat_Den:
+        if auto_light_enabled and Do_sang <= nguong_Bat_Den:
           relay.set_relay(3, 1)
           den_IoT = True
           await safe_publish('V6', '1')
-        elif Do_sang >= nguong_Tat_Den:
+        elif auto_light_enabled and Do_sang >= nguong_Tat_Den:
           relay.set_relay(3, 0)
           den_IoT = False
           await safe_publish('V6', '0')
-        if Do_am_dat_1 <= nguong_Do_Am or Do_am_dat_2 <= nguong_Do_Am:
+        if auto_pump_enabled and (Do_am_dat_1 <= nguong_Do_Am or Do_am_dat_2 <= nguong_Do_Am):
           relay.set_relay(1, 1)
           bom_IoT = True
           await safe_publish('V7', '1')
@@ -341,7 +370,7 @@ async def task_P_T_K_R():
       await asleep_ms(2000)
 
 async def setup():
-  global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2
+  global Nhiet_do, check_connect, nguong_Bat_Den, nguong_Tat_Den, nguong_Do_Am, nguong_Bat_Quat, nguong_Tat_Quat, thoi_gian_tuoi_nuoc, Do_am_kk, manual_mode, bom_IoT, Do_sang, Do_am_dat_1, Do_am_dat_2, den_IoT, quat_IoT, snapshot, i, list2, auto_light_enabled, auto_pump_enabled, auto_fan_enabled
   print('App started')
   lcd1602.clear()
   relay.set_relay(0, 0)
@@ -355,6 +384,9 @@ async def setup():
   nguong_Tat_Den = 100
   nguong_Do_Am = 50
   thoi_gian_tuoi_nuoc = 5
+  auto_light_enabled = True
+  auto_pump_enabled = True
+  auto_fan_enabled = True
   neopix.show(0, hex_to_rgb('#ff0000'))
   lcd1602.show(str('Wifi...'), 1 - 1, 1 - 1)
   while True:
